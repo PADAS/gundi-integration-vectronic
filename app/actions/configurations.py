@@ -9,6 +9,20 @@ from app.services.utils import find_config_for_action, FieldWithUIOptions
 
 MAX_LOOKBACK_HOURS = 168  # 7 days
 
+# The subject type Vectronic observations have always carried.
+DEFAULT_SUBJECT_TYPE = "wildlife"
+
+SUBJECT_TYPE_DESCRIPTION = (
+    "The EarthRanger subject type given to animals seen for the first time, for example elephant "
+    "or lion. Defaults to wildlife. Animals already in EarthRanger keep their type."
+)
+
+
+def _blank_subject_type_is_the_default(cls, value):
+    if isinstance(value, str):
+        value = value.strip()
+    return value or DEFAULT_SUBJECT_TYPE
+
 
 class PullObservationsConfig(PullActionConfiguration):
     # Holds every collar's key. Excluded from .dict() and repr so it stays out
@@ -29,6 +43,13 @@ class PullObservationsConfig(PullActionConfiguration):
         ge=1,
         le=MAX_LOOKBACK_HOURS
     )
+    subject_type: str = FieldWithUIOptions(
+        DEFAULT_SUBJECT_TYPE,
+        title="Subject type",
+        description=SUBJECT_TYPE_DESCRIPTION,
+    )
+
+    _subject_type = pydantic.validator("subject_type", pre=True, allow_reuse=True)(_blank_subject_type_is_the_default)
 
 
 class PullCollarObservationsConfig(InternalActionConfiguration):
@@ -38,6 +59,9 @@ class PullCollarObservationsConfig(InternalActionConfiguration):
     # ignores the extra field.
     start: datetime
     collar_id: int
+    subject_type: str = DEFAULT_SUBJECT_TYPE
+
+    _subject_type = pydantic.validator("subject_type", pre=True, allow_reuse=True)(_blank_subject_type_is_the_default)
 
     @pydantic.validator('start', always=True)
     def parse_time_string(cls, v):
