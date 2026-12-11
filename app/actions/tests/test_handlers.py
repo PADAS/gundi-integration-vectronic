@@ -1069,3 +1069,53 @@ async def test_action_fetch_collar_observations_rejected_request_is_never_escala
     assert kwargs["level"] == LogLevel.WARNING
     assert kwargs["title"] == "Vectronic didn't send data for collar 45703 because it rejected the request with error 400."
     assert mock_state_manager.set_if_absent.call_args[1]["source_id"] == "request-rejected-warning-45703"
+
+
+@pytest.mark.parametrize("configured, expected", [(None, "wildlife"), ("", "wildlife"), ("  elephant ", "elephant")])
+def test_subject_type_defaults_to_wildlife(configured, expected):
+    pull_data = {"files": "[]"}
+    collar_data = {"start": "2024-01-01T00:00:00", "collar_id": 1}
+    if configured is not None:
+        pull_data["subject_type"] = configured
+        collar_data["subject_type"] = configured
+
+    assert PullObservationsConfig.parse_obj(pull_data).subject_type == expected
+    assert PullCollarObservationsConfig.parse_obj(collar_data).subject_type == expected
+
+
+@pytest.mark.asyncio
+async def test_action_pull_observations_passes_the_subject_type_to_each_collar(mocker, mock_publish_event, mock_state_manager):
+    files = json.dumps([
+        {"parsedData": {"collarID": "1", "collarType": "A", "comID": "X", "comType": "Y", "key": "K"}}
+    ])
+    mocker.patch("app.actions.handlers.state_manager", mock_state_manager)
+    mock_state_manager.get_state = AsyncMock(return_value=None)
+    mocker.patch("app.services.activity_logger.publish_event", mock_publish_event)
+    mock_trigger_actions = mocker.patch("app.actions.handlers.trigger_actions", new=AsyncMock(return_value=None))
+
+    await action_pull_observations(MagicMock(id=1), PullObservationsConfig(files=files, subject_type="elephant"))
+
+    assert [c.subject_type for c in mock_trigger_actions.call_args[1]["configs"]] == ["elephant"]
+
+
+@pytest.mark.asyncio
+async def test_action_fetch_collar_observations_sends_the_configured_subject_type(mocker, mock_state_manager):
+    mocker.patch("app.services.activity_logger.publish_event", new=AsyncMock())
+    mocker.patch("app.actions.handlers.state_manager", mock_state_manager)
+    mocker.patch("app.actions.handlers.log_action_activity", new_callable=AsyncMock)
+    mock_send = mocker.patch(
+        "app.actions.handlers.send_observations_to_gundi", new=AsyncMock(return_value=[{"object_id": "x"}])
+    )
+    mocker.patch(
+        "app.actions.handlers.client.get_observations",
+        new=AsyncMock(return_value=[make_observation("2024-01-01T01:00:00")]),
+    )
+    config = PullCollarObservationsConfig(start="2024-01-01T00:00:00", collar_id=123, subject_type="elephant")
+
+    await action_fetch_collar_observations(MagicMock(id=1, base_url=None), config)
+
+    assert [o["subject_type"] for o in mock_send.call_args[1]["observations"]] == ["elephant"]
+
+
+def test_type_description_defaults_to_the_portal_text():
+    assert settings.INTEGRATION_TYPE_DESCRIPTION == "Collar location, temperature and voltage from Vectronic."
