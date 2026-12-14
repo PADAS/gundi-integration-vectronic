@@ -11,7 +11,7 @@ import app.actions.client as client
 
 from gundi_core.schemas.v2 import LogLevel
 from datetime import datetime, timedelta, timezone
-from app.actions.configurations import PullObservationsConfig, PullCollarObservationsConfig, get_pull_config
+from app.actions.configurations import DEFAULT_SUBJECT_TYPE, PullObservationsConfig, PullCollarObservationsConfig, get_pull_config
 from app.services.action_scheduler import trigger_actions
 from app.services.activity_logger import activity_logger, log_action_activity
 from app.services.errors import source_status_code
@@ -89,7 +89,7 @@ class CollarData(pydantic.BaseModel):
         allow_population_by_field_name = True
 
 
-def transform(observation):
+def transform(observation, subject_type: str = DEFAULT_SUBJECT_TYPE):
     additional_info = {
         key: value for key, value in observation.dict().items() if value and key not in ["id_collar", "acquisition_time", "scts", "latitude", "longitude"]
     }
@@ -98,7 +98,7 @@ def transform(observation):
         "source_name": observation.id_collar,
         "source": observation.id_collar,
         "type": "tracking-device",
-        "subject_type": "wildlife",
+        "subject_type": subject_type,
         "recorded_at": observation.acquisition_time,
         "location": {
             "lat": observation.latitude,
@@ -194,6 +194,7 @@ async def action_pull_observations(integration, action_config: PullObservationsC
             collar_configs.append(PullCollarObservationsConfig(
                 start=start,
                 collar_id=int(parsed_collar.collar_id),
+                subject_type=action_config.subject_type,
             ))
         # One batched publish for the whole list: one PubSub round trip per
         # collar (each with its own session and token) overran Cloud Run's
@@ -406,7 +407,7 @@ async def action_fetch_collar_observations(integration, action_config: PullColla
                     logger.warning(f"Collar ID {ob.id_collar} got an invalid observation (location is invalid). Skipping...")
                     invalid_observations.append(ob)
                     continue
-                transformed_data.append(transform(ob))
+                transformed_data.append(transform(ob, subject_type=action_config.subject_type))
 
             for batch in generate_batches(transformed_data, OBSERVATION_BATCH_SIZE):
                 logger.info(f'Sending observations batch #{batch_number}: {len(batch)} observations. Collar: {action_config.collar_id}')
