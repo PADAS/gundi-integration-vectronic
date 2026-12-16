@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from app.actions.core import PullActionConfiguration, InternalActionConfiguration
 from app.services.errors import ConfigurationNotFound
-from app.services.utils import find_config_for_action, FieldWithUIOptions
+from app.services.utils import find_config_for_action, FieldWithUIOptions, UIOptions
 
 
 MAX_LOOKBACK_HOURS = 168  # 7 days
@@ -29,12 +29,16 @@ class PullObservationsConfig(PullActionConfiguration):
     # of activity events (the decorator publishes action_config.dict()) and
     # log lines; writeOnly declares it secret to the activity-log redaction as
     # a second layer. The portal form is unaffected.
+    # The file widget is what makes the portal draw the list of collar key
+    # files with its Add button; it stores them in this field as a JSON string.
+    # Registration replaces the ui_schema Gundi holds, so it must be declared here.
     files: str = FieldWithUIOptions(
         title="JSON String of Collars",
         description="A JSON string representing a list of collars to be processed",
         exclude=True,
         repr=False,
         writeOnly=True,
+        ui_options=UIOptions(widget="file"),
     )
     default_lookback_hours: int = FieldWithUIOptions(
         title="Data Retrieval Period (Hours)",

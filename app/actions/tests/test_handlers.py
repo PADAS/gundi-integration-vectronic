@@ -1119,3 +1119,11 @@ async def test_action_fetch_collar_observations_sends_the_configured_subject_typ
 
 def test_type_description_defaults_to_the_portal_text():
     assert settings.INTEGRATION_TYPE_DESCRIPTION == "Collar location, temperature and voltage from Vectronic."
+
+
+def test_collar_keys_field_registers_the_portal_file_widget():
+    # The portal draws the collar key file table only when the registered
+    # ui_schema asks for it; registration replaces whatever Gundi has stored.
+    assert PullObservationsConfig.ui_schema()["files"] == {"ui:widget": "file"}
+    # Still a string holding the JSON the widget writes.
+    assert PullObservationsConfig.schema()["properties"]["files"]["type"] == "string"
